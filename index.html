@@ -1,0 +1,223 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:">
+<title>IT Helpdesk Toolkit</title>
+<style>
+  body { background:#0d1117; color:#e6edf3; font-family:sans-serif; padding:20px; margin:0 }
+  h1 { font-size:22px; margin:0 0 16px }
+  .bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px }
+  .filter { margin-bottom:12px } .filter input { width:100%; max-width:420px; box-sizing:border-box }
+  .hidden { display:none !important }
+  button { padding:10px 16px; background:#21262d; color:#e6edf3; border:1px solid #30363d; border-radius:6px; cursor:pointer }
+  button:hover:not(:disabled) { background:#30363d }
+  button:disabled { opacity:.5; cursor:default }
+  input { padding:9px 10px; background:#161b22; color:#e6edf3; border:1px solid #30363d; border-radius:6px }
+  #host { width:240px } #port { width:90px }
+  #status { margin-left:auto; color:#7ee787; font-size:13px }
+  pre { white-space:pre-wrap; background:#161b22; border:1px solid #30363d; border-radius:6px; padding:14px; min-height:300px; margin:0 }
+  body.light { background:#ffffff; color:#1f2328 }
+  body.light button { background:#f3f4f6; color:#1f2328; border-color:#d0d7de }
+  body.light button:hover:not(:disabled) { background:#e5e7eb }
+  body.light input, body.light textarea, body.light select, body.light pre { background:#f6f8fa; color:#1f2328; border-color:#d0d7de }
+  body.light #status { color:#1a7f37 }
+</style>
+<h1>IT Helpdesk Toolkit</h1>
+<div class="filter"><input id="toolfilter" type="search" placeholder="Find a tool (Ctrl+K), e.g. dns, wake, password" autocomplete="off" aria-label="Find a tool"></div>
+<div class="bar">
+  <button id="sys">System info</button>
+  <button id="net">Network check</button>
+  <button id="fullbtn">Full diagnostic</button>
+  <button id="copy">Copy output</button>
+  <button id="save">Save report</button>
+  <button id="discoverbtn">Find devices (local /24)</button>
+  <button id="csv">Export CSV</button>
+  <span id="status"></span>
+</div>
+<div class="row">
+  <input id="dnshost" placeholder="DNS records for (example.com)" autocomplete="off" style="width:240px">
+  <button id="dnsbtn">DNS records (A, MX, TXT)</button>
+</div>
+<div class="row">
+  <input id="rdnsip" placeholder="Reverse DNS for IP (8.8.8.8)" autocomplete="off" style="width:240px">
+  <button id="rdnsbtn">Reverse DNS lookup</button>
+</div>
+<div class="row">
+  <input id="wolmac" placeholder="Wake device by MAC (AA:BB:CC:DD:EE:FF)" autocomplete="off" style="width:240px">
+  <button id="wolbtn">Wake on LAN</button>
+</div>
+<div class="row">
+  <input id="subnetin" placeholder="Subnet calculator (192.168.1.130/26)" autocomplete="off" style="width:240px">
+  <button id="subnetbtn">Calculate subnet</button>
+</div>
+<div class="row">
+  <input id="pwlen" type="number" min="8" max="64" value="16" style="width:80px" aria-label="Password length">
+  <button id="pwbtn">Generate password</button>
+</div>
+<div class="row">
+  <input id="tracehost" placeholder="Traceroute to (example.com)" autocomplete="off" style="width:240px">
+  <button id="tracebtn">Traceroute</button>
+</div>
+<div class="row">
+  <input id="lathost" placeholder="Latency test host:port (example.com:443)" autocomplete="off" style="width:240px">
+  <button id="latbtn">Latency test (10 samples)</button>
+  <button id="ipbtn">Show public IP</button>
+</div>
+<div class="row">
+  <input id="sumexpected" placeholder="Expected SHA-256 (optional)" autocomplete="off" style="width:240px">
+  <button id="sumbtn">Checksum a file</button>
+  <button id="clearbtn">Clear output</button>
+</div>
+<div class="row">
+  <input id="portq" placeholder="Port number or service (3389, mail)" autocomplete="off" style="width:240px">
+  <button id="portqbtn">Look up port</button>
+</div>
+<div class="row">
+  <input id="timeq" placeholder="Timestamp or date (1765528200)" autocomplete="off" style="width:240px">
+  <button id="timebtn">Convert time</button>
+</div>
+<div class="row">
+  <input id="emaildom" placeholder="Email check for domain (example.com)" autocomplete="off" style="width:240px">
+  <button id="emailbtn">Check MX, SPF, DMARC</button>
+  <button id="dnssrvbtn">Show DNS servers</button>
+</div>
+<div class="row">
+  <textarea id="devices" rows="4" placeholder="Device book, one per line: Name | host | MAC | notes" style="width:100%"></textarea>
+  <input id="devq" placeholder="Device name or text" autocomplete="off" style="width:240px">
+  <button id="devfindbtn">Find device</button>
+  <button id="devwakebtn">Wake device</button>
+  <button id="devsavebtn">Save devices</button>
+</div>
+<div class="row">
+  <input id="pwcheck" type="password" placeholder="Password to check (not saved)" autocomplete="off" style="width:240px">
+  <button id="pwcheckbtn">Check strength</button>
+  <button id="ifacebtn">Network adapters</button>
+</div>
+<div class="row">
+  <input id="convin" placeholder="Text to convert" autocomplete="off" style="width:240px">
+  <select id="convmode" aria-label="Conversion">
+    <option value="b64enc">Base64 encode</option>
+    <option value="b64dec">Base64 decode</option>
+    <option value="urlenc">URL encode</option>
+    <option value="urldec">URL decode</option>
+    <option value="hexenc">Hex encode</option>
+    <option value="hexdec">Hex decode</option>
+  </select>
+  <button id="convbtn">Convert</button>
+</div>
+<div class="row">
+  <input id="jwtin" placeholder="JWT to decode (not saved, not verified)" autocomplete="off" style="width:240px">
+  <button id="jwtbtn">Decode JWT</button>
+</div>
+<div class="row">
+  <input id="redirurl" placeholder="Trace redirects for URL (example.com)" autocomplete="off" style="width:240px">
+  <button id="redirbtn">Trace redirects</button>
+</div>
+<div class="row">
+  <input id="cmphost" placeholder="Compare public DNS for host (example.com)" autocomplete="off" style="width:240px">
+  <button id="cmpbtn">Compare resolvers</button>
+</div>
+<div class="row">
+  <input id="zonein" placeholder="Time zones: 2026-12-12 09:00 Europe/London" autocomplete="off" style="width:320px">
+  <button id="zonebtn">Convert time zones</button>
+</div>
+<div class="row">
+  <input id="classip" placeholder="Classify IP address (169.254.3.7)" autocomplete="off" style="width:240px">
+  <button id="classipbtn">What kind of IP?</button>
+</div>
+<div class="row">
+  <input id="xfer" placeholder="Transfer time: 10 GB at 50 Mbps" autocomplete="off" style="width:240px">
+  <button id="xferbtn">Estimate transfer time</button>
+</div>
+<div class="row">
+  <input id="tkuser" placeholder="Ticket note: user" autocomplete="off" style="width:150px">
+  <input id="tkdevice" placeholder="Device" autocomplete="off" style="width:150px">
+  <input id="tkissue" placeholder="Issue" autocomplete="off" style="width:240px">
+  <textarea id="tksteps" rows="3" placeholder="Steps taken, one per line" style="width:100%"></textarea>
+  <input id="tkoutcome" placeholder="Outcome" autocomplete="off" style="width:240px">
+  <input id="tkfollow" placeholder="Follow-up" autocomplete="off" style="width:240px">
+  <label><input id="tkattach" type="checkbox"> Include current output</label>
+  <button id="tkbtn">Build ticket note</button>
+</div>
+<div class="row">
+  <textarea id="snippets" rows="4" placeholder="Saved replies. Start each with a line like: ## Password reset, then the reply text below it." style="width:100%"></textarea>
+  <input id="snipq" placeholder="Find saved reply (reset)" autocomplete="off" style="width:240px">
+  <button id="snipfindbtn">Find reply</button>
+  <button id="snipsavebtn">Save replies</button>
+</div>
+<div class="row">
+  <input id="domhost" placeholder="Domain registration and expiry (example.com)" autocomplete="off" style="width:280px">
+  <button id="dombtn">Domain info</button>
+</div>
+<div class="row">
+  <input id="timingurl" placeholder="Why is a site slow? Timing for URL (example.com)" autocomplete="off" style="width:320px">
+  <button id="timingbtn">Time a request</button>
+</div>
+<div class="row">
+  <button id="hostsbtn">Show hosts file</button>
+  <button id="proxybtn">Show proxy settings</button>
+</div>
+<div class="row">
+  <input id="slain" placeholder="SLA due time: 2026-12-11 16:30 8h business" autocomplete="off" style="width:320px">
+  <button id="slabtn">Calculate SLA due time</button>
+</div>
+<div class="row">
+  <button id="speedbtn">Download speed test (up to 25 MB)</button>
+</div>
+<div class="row">
+  <select id="historysel" aria-label="Earlier results" style="min-width:240px"></select>
+  <button id="historybtn">Show earlier result</button>
+  <button id="historyclear">Clear history</button>
+</div>
+<div class="row">
+  <input id="sslhost" placeholder="SSL certificate (example.com)" autocomplete="off" style="width:240px">
+  <button id="sslbtn">Check certificate expiry</button>
+</div>
+<div class="row">
+  <input id="url" placeholder="Website (https://example.com)" autocomplete="off" style="width:300px">
+  <button id="httpbtn">Check website</button>
+</div>
+<div class="row">
+  <input id="host" placeholder="Host (e.g. example.com)" autocomplete="off">
+  <input id="port" type="number" min="1" max="65535" placeholder="Port" value="443">
+  <button id="portbtn">Check port</button>
+  <button id="scanbtn">Scan common ports</button>
+</div>
+<div class="row" style="align-items:flex-start">
+  <textarea id="batch" rows="4" placeholder="Batch: one per line: host:port@delay#label&#10;example.com:443#Web server&#10;10.0.0.1:22@120#Router" style="width:320px;padding:9px 10px;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:6px;font-family:monospace"></textarea>
+  <label style="font-size:13px">Timeout <input id="timeout" type="number" min="1" max="30" value="3" style="width:60px"> s</label>
+  <label style="font-size:13px">Retries <input id="retries" type="number" min="0" max="5" value="0" style="width:60px"></label>
+  <button id="batchbtn">Run batch</button>
+  <button id="savetargets">Save targets</button>
+  <button id="savesettings">Save settings</button>
+</div>
+<div class="row">
+  <button id="monbtn">Start monitoring</button>
+  <label>Every <input id="interval" type="number" min="5" value="30" style="width:70px"> sec</label>
+  <label><input id="notify" type="checkbox" checked> Notify on change</label>
+  <label>Down alert after <input id="downdelay" type="number" min="0" max="3600" value="0" style="width:70px"> s</label>
+  <label><input id="autostart" type="checkbox"> Start monitoring on launch</label>
+  <label><input id="autosummary" type="checkbox"> Auto-save daily summary</label>
+  <label><input id="lighttheme" type="checkbox"> Light theme</label>
+  <label>Alert above <input id="latthresh" type="number" min="0" value="300" style="width:80px"> ms</label>
+</div>
+<div id="board" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"></div>
+<pre id="out">Choose a check to begin.</pre>
+<div class="row" style="margin:8px 0 0"><button id="savelog">Save monitor log</button>
+  <button id="logjson">Export log (JSON)</button>
+  <button id="summarybtn">Daily summary report</button>
+  <button id="backupbtn">Export backup (ZIP)</button>
+  <button id="resetbtn">Reset view and settings</button>
+  <button id="restorebtn">Restore backup (ZIP)</button>
+  <button id="exportsettings">Export settings</button>
+  <button id="importsettings">Import settings</button>
+  <button id="savelocal">Save log locally</button></div>
+<div class="row" style="margin:12px 0 0"><button id="pngbtn">Save graph as PNG</button></div>
+<div id="chart" style="margin-top:8px"></div>
+<div id="latwarn" style="display:none;margin-top:8px;padding:8px 12px;border:1px solid #ff7b72;border-radius:6px;background:#2d1417;color:#ff7b72;font-weight:bold;font-size:14px"></div>
+<pre id="latrec" style="margin:6px 0 0;font-size:12px;color:#8b949e;white-space:pre-wrap;background:none;border:none;min-height:0;padding:0"></pre>
+<div id="uptime" style="margin-top:6px;font-size:13px;color:#8b949e"></div>
+<label style="font-size:13px">Keep last <input id="logmax" type="number" min="50" max="5000" value="500" style="width:80px"> log entries</label>
+<input id="logsearch" placeholder="Search monitor log" autocomplete="off" style="width:100%;margin-bottom:6px;box-sizing:border-box">
+<pre id="monlog" style="min-height:90px;margin-top:12px;font-size:12px"></pre>
+<script src="renderer.js"></script>

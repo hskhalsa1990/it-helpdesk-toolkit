@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IT Helpdesk Toolkit v1.71: 3D diagrams and charts</title>
+<style>
+:root { --bg:#0e1a24; --panel:#16283a; --line:#2b4157; --text:#e8eef3; --muted:#9bb0c1;
+  --net:#4cc9c0; --data:#f2b84b; --sec:#ef6f6c; --flow:#a597f5; color-scheme:dark }
+@media (prefers-color-scheme: light) { :root { --bg:#f3f6f9; --panel:#ffffff; --line:#c9d6e2; --text:#14212c; --muted:#53687a;
+  --net:#0d8f88; --data:#b87a00; --sec:#c8403d; --flow:#6a58d6; color-scheme:light } }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui, "Segoe UI", sans-serif; padding:16px; padding-top:max(16px, env(safe-area-inset-top)) }
+h1 { font-size:1.35rem; margin:0 0 2px } p.sub { margin:0 0 14px; color:var(--muted) }
+nav { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px }
+button { font:inherit; padding:9px 14px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--text); cursor:pointer }
+button[aria-pressed="true"] { border-color:var(--net); box-shadow:inset 0 -3px 0 var(--net) }
+button:focus-visible { outline:2px solid var(--data); outline-offset:2px }
+.stage { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:8px }
+canvas { width:100%; height:min(68vh, 560px); display:block; touch-action:none; cursor:grab }
+canvas:active { cursor:grabbing }
+.bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:10px 0 0; color:var(--muted); font-size:.92rem }
+.legend { display:flex; gap:14px; flex-wrap:wrap; margin-top:8px; font-size:.92rem }
+.legend i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; vertical-align:-1px }
+.charts { display:grid; gap:12px; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)) }
+.charts canvas { height:300px; cursor:default; touch-action:auto }
+.charts h2 { font-size:1rem; margin:6px 8px 0 }
+[hidden] { display:none !important }
+</style>
+</head>
+<body>
+<h1>IT Helpdesk Toolkit v1.71</h1>
+<p class="sub">How the app fits together, how its tests grew, and what it can do. Drag to turn any 3D view through 360 degrees; scroll or pinch to zoom.</p>
+<nav id="tabs">
+  <button data-view="arch" aria-pressed="true">3D architecture</button>
+  <button data-view="bars" aria-pressed="false">3D test growth</button>
+  <button data-view="charts" aria-pressed="false">Charts</button>
+</nav>
+<section id="v-3d" class="stage">
+  <canvas id="c3d" aria-label="Rotating 3D diagram" role="img"></canvas>
+  <div class="bar">
+    <button id="spin" aria-pressed="true">Auto-rotate</button>
+    <button id="reset">Reset view</button>
+    <span id="hint"></span>
+  </div>
+  <div class="legend" id="legend3d"></div>
+</section>
+<section id="v-charts" class="charts" hidden>
+  <div class="stage"><h2>Tests per version</h2><canvas id="cLine"></canvas></div>
+  <div class="stage"><h2>Buttons by group (62 in total)</h2><canvas id="cDonut"></canvas></div>
+  <div class="stage"><h2>New tests added per version</h2><canvas id="cDelta"></canvas></div>
+  <div class="stage"><h2>Size of each source file (lines)</h2><canvas id="cFiles"></canvas></div>
+</section>
+<script>
+const COLORS = () => { const s = getComputedStyle(document.documentElement), g = n => s.getPropertyValue(n).trim();
+  return { bg:g('--bg'), panel:g('--panel'), line:g('--line'), text:g('--text'), muted:g('--muted'), net:g('--net'), data:g('--data'), sec:g('--sec'), flow:g('--flow') }; };
+
+const VERSIONS = ['1.45','1.46','1.47','1.48','1.49','1.50','1.51','1.52','1.53','1.54','1.55','1.56','1.58','1.59','1.61','1.62','1.63','1.64','1.65','1.66','1.67','1.68','1.69','1.70'];
+const TESTS    = [43,47,50,52,55,57,60,63,67,68,69,72,76,80,83,86,88,90,92,94,97,103,107,109];
+const GROUPS = [['Network and DNS',26,'net'],['Data and text tools',6,'data'],['Security',3,'sec'],['Support workflow',12,'flow'],['Files and settings',15,'muted']];
+const FILES = [['main.js',810],['renderer.js',768],['checks.js',948],['checks.test.js',811],['wiring.test.js',59],['index.html',223]];
+
+// ---------- 3D engine ----------
+const cv = document.getElementById('c3d'), cx = cv.getContext('2d');
+const cam = { yaw:0.6, pitch:-0.35, zoom:1, auto:true };
+const rotate = (p) => { const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const x1 = p[0]*cy + p[2]*sy, z1 = -p[0]*sy + p[2]*cy; return [x1, p[1]*cp - z1*sp, p[1]*sp + z1*cp]; };
+let W = 0, H = 0, DPR = 1;
+const project = (p) => { const r = rotate(p), f = 3.2, s = f / (f + r[2] * 0.35 + 1.2) * cam.zoom * Math.min(W, H) * 0.30; return { x: W/2 + r[0]*s, y: H/2 - r[1]*s, z: r[2], s }; };
+function resize() { DPR = window.devicePixelRatio || 1; for (const c of document.querySelectorAll('canvas')) { const r = c.getBoundingClientRect(); if (r.width) { c.width = r.width*DPR; c.height = r.height*DPR; } } W = cv.width/DPR; H = cv.height/DPR; }
+function label(ctx, t, x, y, size, color, align) { ctx.font = `${size}px system-ui, sans-serif`; ctx.fillStyle = color; ctx.textAlign = align || 'center'; ctx.fillText(t, x, y); }
+
+// Architecture scene
+const NODES = [
+  { id:'html', name:'index.html', note:'Screen', p:[-1.6,0.9,0], c:'flow' },
+  { id:'ren',  name:'renderer.js', note:'Buttons and results', p:[-0.7,0.9,0.9], c:'flow' },
+  { id:'pre',  name:'preload.js', note:'Safe bridge', p:[0.2,0.5,0], c:'data' },
+  { id:'main', name:'main.js', note:'Runs the checks', p:[1.0,0,-0.7], c:'net' },
+  { id:'chk',  name:'checks.js', note:'Pure helpers', p:[1.9,0.9,0.4], c:'net' },
+  { id:'zip',  name:'zip.js', note:'Backups', p:[1.9,-0.7,-0.9], c:'net' },
+  { id:'elec', name:'Electron 45', note:'Window, dialogs', p:[0.3,-1.1,0.9], c:'sec' },
+  { id:'t1',   name:'checks.test.js', note:'Function tests', p:[2.6,0.3,1.3], c:'data' },
+  { id:'t2',   name:'wiring.test.js', note:'Wiring tests', p:[0.4,1.5,-1.2], c:'data' },
+];
+const EDGES = [['html','ren','loads'],['ren','pre','window.helpdesk'],['pre','main','IPC'],['main','chk','uses'],['main','zip','uses'],['main','elec','uses'],['t1','chk','tests'],['t1','zip','tests'],['t2','main','reads'],['t2','pre','reads'],['t2','ren','reads'],['t2','html','reads']];
+function drawArch(C) {
+  const byId = Object.fromEntries(NODES.map(n => [n.id, { ...n, q: project(n.p) }]));
+  cx.lineWidth = 1.4;
+  for (const [a,b,t] of EDGES) { const A = byId[a].q, B = byId[b].q; cx.globalAlpha = 0.35 + 0.25*((A.z+B.z) < 0); cx.strokeStyle = C.muted; cx.beginPath(); cx.moveTo(A.x,A.y); cx.lineTo(B.x,B.y); cx.stroke(); }
+  cx.globalAlpha = 1;
+  for (const n of Object.values(byId).sort((a,b) => b.q.z - a.q.z)) {
+    const r = Math.max(16, n.q.s * 0.17), depth = 0.55 + 0.45 * (1 - (n.q.z + 2) / 4);
+    cx.globalAlpha = Math.min(1, Math.max(0.55, depth)); cx.fillStyle = C[n.c]; cx.beginPath(); cx.arc(n.q.x, n.q.y, r, 0, 7); cx.fill();
+    cx.lineWidth = 2; cx.strokeStyle = C.bg; cx.stroke(); cx.globalAlpha = 1;
+    label(cx, n.name, n.q.x, n.q.y + r + 15, 13, C.text); label(cx, n.note, n.q.x, n.q.y + r + 29, 11, C.muted);
+  }
+}
+// 3D bar scene: tests (front row) and new tests (back row)
+function box(x, z, w, d, h, color, C) {
+  const v = [[0,0,0],[1,0,0],[1,0,1],[0,0,1],[0,1,0],[1,1,0],[1,1,1],[0,1,1]].map(a => project([x + a[0]*w, a[1]*h - 1.2, z + a[2]*d]));
+  const faces = [[[4,5,6,7],1.0],[[0,1,5,4],0.8],[[1,2,6,5],0.62],[[2,3,7,6],0.8],[[3,0,4,7],0.62]];
+  const sorted = faces.map(f => ({ f, z: f[0].reduce((a,i) => a + v[i].z, 0) })).sort((a,b) => b.z - a.z);
+  for (const { f:[idx, k] } of sorted) { cx.beginPath(); idx.forEach((i,j) => j ? cx.lineTo(v[i].x, v[i].y) : cx.moveTo(v[i].x, v[i].y)); cx.closePath();
+    cx.globalAlpha = k; cx.fillStyle = color; cx.fill(); cx.globalAlpha = 1; cx.strokeStyle = C.bg; cx.lineWidth = 1; cx.stroke(); }
+}
+function drawBars(C) {
+  const n = TESTS.length, sp = 0.2, items = [];
+  TESTS.forEach((t, i) => { const x = (i - n/2) * sp; items.push({ x, z:-0.45, h:t/110*1.7, c:C.net, i }); items.push({ x, z:0.2, h:(i ? t - TESTS[i-1] : 4)/110*1.7*4, c:C.data, i }); });
+  items.sort((a,b) => project([b.x+0.07, 0, b.z]).z - project([a.x+0.07, 0, a.z]).z).forEach(b => box(b.x, b.z, 0.14, 0.4, Math.max(b.h, 0.02), b.c, C));
+  for (const i of [0, 5, 11, 17, 23]) { const q = project([(i - n/2)*sp + 0.07, -1.2, 0.85]); label(cx, VERSIONS[i], q.x, q.y + 6, 12, C.muted); }
+  const top = project([(n-1-n/2)*sp + 0.07, TESTS[n-1]/110*1.7 - 1.2, -0.25]); label(cx, `${TESTS[n-1]} tests`, top.x, top.y - 10, 13, C.text);
+}
+let view = 'arch';
+function frame() {
+  const C = COLORS(); if (!cv.width) resize();
+  if (cam.auto && !drag) cam.yaw += 0.006;
+  if (view !== 'charts') { cx.setTransform(DPR,0,0,DPR,0,0); cx.clearRect(0,0,W,H); view === 'arch' ? drawArch(C) : drawBars(C); }
+  requestAnimationFrame(frame);
+}
+// Interaction: drag = free 360 degree turn; wheel/pinch = zoom
+let drag = null; const pts = new Map(); let pinch = 0;
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, e); drag = { x:e.clientX, y:e.clientY }; });
+cv.addEventListener('pointermove', e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, e);
+  if (pts.size === 2) { const [a,b] = [...pts.values()], d = Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY); if (pinch) cam.zoom = Math.min(2.5, Math.max(0.5, cam.zoom * d / pinch)); pinch = d; return; }
+  if (drag) { cam.yaw += (e.clientX - drag.x) * 0.01; cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch + (e.clientY - drag.y) * 0.01)); drag = { x:e.clientX, y:e.clientY }; } });
+const up = e => { pts.delete(e.pointerId); pinch = 0; drag = pts.size ? drag : null; };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = Math.min(2.5, Math.max(0.5, cam.zoom * (e.deltaY < 0 ? 1.08 : 0.92))); }, { passive:false });
+cv.addEventListener('keydown', () => {});
+const spin = document.getElementById('spin');
+spin.onclick = () => { cam.auto = !cam.auto; spin.setAttribute('aria-pressed', cam.auto); };
+document.getElementById('reset').onclick = () => { cam.yaw = 0.6; cam.pitch = -0.35; cam.zoom = 1; };
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { cam.auto = false; spin.setAttribute('aria-pressed', 'false'); }
+
+// ---------- 2D charts ----------
+function setup(id) { const c = document.getElementById(id), x = c.getContext('2d'), r = c.getBoundingClientRect(); x.setTransform(DPR,0,0,DPR,0,0); x.clearRect(0,0,r.width,r.height); return { x, w:r.width, h:r.height }; }
+function axes(x, w, h, max, C, m) { x.strokeStyle = C.line; x.lineWidth = 1; for (let i = 0; i <= 4; i++) { const y = m.t + (h - m.t - m.b) * i / 4; x.beginPath(); x.moveTo(m.l, y); x.lineTo(w - m.r, y); x.stroke(); label(x, Math.round(max * (1 - i/4)), m.l - 6, y + 4, 11, C.muted, 'right'); } }
+function drawCharts() {
+  const C = COLORS(), m = { l:36, r:12, t:14, b:28 };
+  let { x, w, h } = setup('cLine'); axes(x, w, h, 120, C, m);
+  const px = i => m.l + (w - m.l - m.r) * i / (TESTS.length - 1), py = v => h - m.b - (h - m.t - m.b) * v / 120;
+  x.strokeStyle = C.net; x.lineWidth = 2.5; x.beginPath(); TESTS.forEach((v,i) => i ? x.lineTo(px(i), py(v)) : x.moveTo(px(i), py(v))); x.stroke();
+  x.fillStyle = C.net; TESTS.forEach((v,i) => { x.beginPath(); x.arc(px(i), py(v), 3, 0, 7); x.fill(); });
+  [0,11,23].forEach(i => label(x, VERSIONS[i], px(i), h - 8, 11, C.muted)); label(x, '109', px(23) - 14, py(109) - 8, 12, C.text);
+
+  ({ x, w, h } = setup('cDonut')); const cxm = w * 0.36, cym = h / 2, R = Math.min(w * 0.3, h * 0.4); let a0 = -Math.PI / 2; const tot = GROUPS.reduce((s,g) => s + g[1], 0);
+  for (const [name, n, k] of GROUPS) { const a1 = a0 + n / tot * Math.PI * 2; x.beginPath(); x.moveTo(cxm, cym); x.arc(cxm, cym, R, a0, a1); x.closePath(); x.fillStyle = C[k]; x.fill(); x.strokeStyle = C.panel; x.lineWidth = 2; x.stroke(); a0 = a1; }
+  x.beginPath(); x.arc(cxm, cym, R * 0.55, 0, 7); x.fillStyle = C.panel; x.fill(); label(x, String(tot), cxm, cym + 6, 22, C.text);
+  GROUPS.forEach(([name, n, k], i) => { const y = cym - 56 + i * 28; x.fillStyle = C[k]; x.fillRect(w * 0.68, y - 10, 12, 12); label(x, `${name} (${n})`, w * 0.68 + 18, y, 13, C.text, 'left'); });
+
+  ({ x, w, h } = setup('cDelta')); axes(x, w, h, 8, C, m); const bw = (w - m.l - m.r) / TESTS.length;
+  TESTS.forEach((t, i) => { const d = i ? t - TESTS[i-1] : 0, hh = (h - m.t - m.b) * d / 8; x.fillStyle = C.data; x.fillRect(m.l + i * bw + 2, h - m.b - hh, bw - 4, hh); });
+  [1,12,23].forEach(i => label(x, VERSIONS[i], m.l + i * bw + bw / 2, h - 8, 11, C.muted));
+
+  ({ x, w, h } = setup('cFiles')); const max = 1000, rh = (h - 20) / FILES.length, left = 112;
+  FILES.forEach(([n, v], i) => { const y = 10 + i * rh; label(x, n, left - 8, y + rh / 2 + 3, 12, C.text, 'right'); x.fillStyle = C.flow; x.fillRect(left, y + 5, (w - left - 50) * v / max, rh - 10); label(x, String(v), left + (w - left - 50) * v / max + 6, y + rh / 2 + 3, 12, C.muted, 'left'); });
+}
+
+// ---------- UI ----------
+const legend = document.getElementById('legend3d'), hint = document.getElementById('hint');
+function setView(v) {
+  view = v; document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v));
+  document.getElementById('v-3d').hidden = v === 'charts'; document.getElementById('v-charts').hidden = v !== 'charts';
+  legend.innerHTML = v === 'arch'
+    ? '<span><i style="background:var(--flow)"></i>Screen</span><span><i style="background:var(--data)"></i>Bridge and tests</span><span><i style="background:var(--net)"></i>Logic</span><span><i style="background:var(--sec)"></i>Electron</span>'
+    : '<span><i style="background:var(--net)"></i>Total tests (front row)</span><span><i style="background:var(--data)"></i>New tests in that version (back row, 4x height)</span>';
+  hint.textContent = 'Drag to turn it any way, scroll or pinch to zoom.'; resize(); if (v === 'charts') drawCharts();
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setView(b.dataset.view));
+addEventListener('resize', () => { resize(); if (view === 'charts') drawCharts(); });
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (view === 'charts') drawCharts(); });
+setView('arch'); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "it-helpdesk-toolkit",
+  "version": "1.71.0",
+  "description": "Desktop helpdesk tool: system info, network and port checks, report export",
+  "main": "main.js",
+  "author": "Harpreet Singh",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0"
+  }
+}
